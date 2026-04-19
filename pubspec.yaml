@@ -1,0 +1,41 @@
+name: connect
+description: "A new Flutter project."
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.9.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  cupertino_icons: ^1.0.8
+
+  # مكتبات Firebase الأساسية لمشروع Connect
+  firebase_core: ^3.10.1
+  firebase_auth: ^5.4.1       
+  cloud_firestore: ^5.6.2     
+  firebase_storage: ^12.3.1   
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+  # أداة توليد أيقونات التطبيق
+  flutter_launcher_icons: ^0.13.1
+
+# إعدادات أيقونة التطبيق
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/logo.png"
+  adaptive_icon_background: "#075E54"
+
+flutter:
+  uses-material-design: true
+
+  # تعريف مجلد الصور ليتعرف عليه التطبيق
+  assets:
+    - assets/logo.png
