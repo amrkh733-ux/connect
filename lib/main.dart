@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
-// استيراد الملفات الخاصة بمشروعك
 import 'package:connect/firebase_options.dart';
 import 'package:connect/app_theme.dart';
 import 'package:connect/chat_list.dart';
@@ -24,7 +23,6 @@ class ConnectApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'Connect App',
       theme: AppTheme.lightTheme,
-      // نستخدم StreamBuilder لمراقبة هل المستخدم سجل دخوله أم لا
       home: StreamBuilder<User?>(
         stream: FirebaseAuth.instance.authStateChanges(),
         builder: (context, snapshot) {
@@ -33,7 +31,6 @@ class ConnectApp extends StatelessWidget {
               body: Center(child: CircularProgressIndicator()),
             );
           }
-          // إذا كان مسجل دخول، يذهب للقائمة، وإذا لا، يذهب لشاشة "اكتب اسمك"
           if (snapshot.hasData) {
             return const ChatListScreen();
           }
@@ -44,7 +41,6 @@ class ConnectApp extends StatelessWidget {
   }
 }
 
-// --- شاشة إدخال الاسم (تظهر لأول مرة فقط) ---
 class UserSetupScreen extends StatefulWidget {
   const UserSetupScreen({super.key});
 
@@ -62,11 +58,9 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
     setState(() => _isLoading = true);
 
     try {
-      // 1. تسجيل دخول تلقائي (Anonymous) لتبسيط التجربة حالياً
       UserCredential userCredential = await FirebaseAuth.instance
           .signInAnonymously();
 
-      // 2. حفظ بياناتك في Firestore لكي يراك الآخرون
       UserModel newUser = UserModel(
         uid: userCredential.user!.uid,
         name: _nameController.text.trim(),
@@ -110,7 +104,7 @@ class _UserSetupScreenState extends State<UserSetupScreen> {
             TextField(
               controller: _nameController,
               decoration: InputDecoration(
-                hintText: "اسمك الكريم",
+                hintText: "اسمك ",
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(15),
                 ),

@@ -1,13 +1,13 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-// 1. نموذج المستخدم (User Model)
+/// ================= USER MODEL =================
 class UserModel {
   final String uid;
   final String name;
   final String email;
   final String profilePic;
   final bool isOnline;
-  final DateTime lastSeen;
+  final DateTime? lastSeen;
 
   UserModel({
     required this.uid,
@@ -15,10 +15,9 @@ class UserModel {
     required this.email,
     required this.profilePic,
     required this.isOnline,
-    required this.lastSeen,
+    this.lastSeen,
   });
 
-  // تحويل البيانات من Firestore إلى Object مع حماية من الـ null
   factory UserModel.fromMap(Map<String, dynamic> map) {
     return UserModel(
       uid: map['uid'] ?? '',
@@ -26,10 +25,9 @@ class UserModel {
       email: map['email'] ?? '',
       profilePic: map['profilePic'] ?? '',
       isOnline: map['isOnline'] ?? false,
-      // معالجة التوقيت: إذا كان null نستخدم الوقت الحالي
       lastSeen: map['lastSeen'] != null
           ? (map['lastSeen'] as Timestamp).toDate()
-          : DateTime.now(),
+          : null,
     );
   }
 
@@ -40,39 +38,42 @@ class UserModel {
       'email': email,
       'profilePic': profilePic,
       'isOnline': isOnline,
-      'lastSeen': lastSeen, // سيتم استبداله بـ ServerTimestamp في الـ Service
+      'lastSeen': FieldValue.serverTimestamp(),
     };
   }
 }
 
-// 2. نموذج الرسالة (Message Model)
+/// ================= MESSAGE MODEL =================
 class MessageModel {
   final String senderId;
+  final String?
+  senderName; // 🔥 هذا الحقل هو الذي سيحل مشكلة "الاسم فوق الرسالة"
   final String receiverId;
   final String text;
-  final DateTime timeSent;
   final String messageId;
+  final DateTime timeSent;
   final bool isSeen;
 
   MessageModel({
     required this.senderId,
+    this.senderName, // أضفناه هنا ليظهر في المجموعات
     required this.receiverId,
     required this.text,
-    required this.timeSent,
     required this.messageId,
+    required this.timeSent,
     required this.isSeen,
   });
 
   factory MessageModel.fromMap(Map<String, dynamic> map) {
     return MessageModel(
       senderId: map['senderId'] ?? '',
+      senderName: map['senderName'], // جلب الاسم من Firestore
       receiverId: map['receiverId'] ?? '',
       text: map['text'] ?? '',
-      // حماية مهمة جداً: عند استخدام ServerTimestamp، القيمة تكون null في أول أجزاء من الثانية
+      messageId: map['messageId'] ?? '',
       timeSent: map['timeSent'] != null
           ? (map['timeSent'] as Timestamp).toDate()
           : DateTime.now(),
-      messageId: map['messageId'] ?? '',
       isSeen: map['isSeen'] ?? false,
     );
   }
@@ -80,50 +81,51 @@ class MessageModel {
   Map<String, dynamic> toMap() {
     return {
       'senderId': senderId,
+      'senderName': senderName, // حفظ الاسم في Firestore عند الإرسال
       'receiverId': receiverId,
       'text': text,
-      'timeSent': timeSent, // سيتم استبداله بـ ServerTimestamp في الـ Service
       'messageId': messageId,
+      'timeSent': FieldValue.serverTimestamp(),
       'isSeen': isSeen,
     };
   }
 }
 
-// 3. نموذج ملخص المحادثة (للصفحة الرئيسية)
-class ChatSummaryModel {
-  final String contactName;
-  final String contactId;
+/// ================= GROUP MODEL =================
+class GroupModel {
+  final String id;
+  final String name;
+  final List<String> members;
   final String lastMessage;
-  final DateTime lastTime;
-  final String profilePic;
+  final DateTime? lastTime;
 
-  ChatSummaryModel({
-    required this.contactName,
-    required this.contactId,
+  GroupModel({
+    required this.id,
+    required this.name,
+    required this.members,
     required this.lastMessage,
-    required this.lastTime,
-    required this.profilePic,
+    this.lastTime,
   });
 
-  factory ChatSummaryModel.fromMap(Map<String, dynamic> map) {
-    return ChatSummaryModel(
-      contactName: map['contactName'] ?? '',
-      contactId: map['contactId'] ?? '',
+  factory GroupModel.fromMap(String id, Map<String, dynamic> map) {
+    return GroupModel(
+      id: id,
+      name: map['name'] ?? '',
+      members: List<String>.from(map['members'] ?? []),
       lastMessage: map['lastMessage'] ?? '',
       lastTime: map['lastTime'] != null
           ? (map['lastTime'] as Timestamp).toDate()
-          : DateTime.now(),
-      profilePic: map['profilePic'] ?? '',
+          : null,
     );
   }
 
   Map<String, dynamic> toMap() {
     return {
-      'contactName': contactName,
-      'contactId': contactId,
+      'id': id,
+      'name': name,
+      'members': members,
       'lastMessage': lastMessage,
-      'lastTime': lastTime,
-      'profilePic': profilePic,
+      'lastTime': FieldValue.serverTimestamp(),
     };
   }
 }

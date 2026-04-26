@@ -6,11 +6,13 @@ import 'package:connect/services.dart';
 class ChatRoomScreen extends StatefulWidget {
   final String targetUserId;
   final String userName;
+  final bool isGroup;
 
   const ChatRoomScreen({
     super.key,
     required this.targetUserId,
     required this.userName,
+    this.isGroup = false,
   });
 
   @override
@@ -25,7 +27,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
   String get currentUserId => _authService.currentUser?.uid ?? "";
 
-  // دالة النزول لآخر رسالة تلقائياً
+  // دالة لجلب اسم المستخدم الحالي من FirebaseAuth أو من قاعدة البيانات
+  // هنا سنستخدم الاسم المخزن محلياً أو افتراضياً
+  String get currentUserName =>
+      _authService.currentUser?.displayName ?? "مستخدم";
+
   void _scrollToBottom() {
     if (_scrollController.hasClients) {
       _scrollController.animateTo(
@@ -37,13 +43,18 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   }
 
   void sendMessage() async {
-    final String text = _controller.text.trim();
+    final text = _controller.text.trim();
     if (text.isEmpty) return;
 
     _controller.clear();
 
+    // 🔥 جلب بيانات المستخدم الحالي لكي نرسل "الاسم" مع الرسالة
+    final currentUserDoc = await _databaseService.getUsers().first;
+    final myData = currentUserDoc.firstWhere((u) => u.uid == currentUserId);
+
     final message = MessageModel(
       senderId: currentUserId,
+      senderName: myData.name, // 🔥 إرسال اسمي مع الرسالة
       receiverId: widget.targetUserId,
       text: text,
       timeSent: DateTime.now(),
@@ -51,8 +62,13 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       isSeen: false,
     );
 
-    await _databaseService.sendMessage(message);
-    // النزول للأسفل فور الإرسال
+    if (widget.isGroup) {
+      // تعديل دالة sendGroupMessage في السيرفس لتستقبل المودل كاملاً
+      await _databaseService.sendGroupMessage(widget.targetUserId, message);
+    } else {
+      await _databaseService.sendMessage(message);
+    }
+
     _scrollToBottom();
   }
 
@@ -63,66 +79,49 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     super.dispose();
   }
 
+  String formatTime(DateTime? time) {
+    if (time == null) return "";
+    return "${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}";
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFECE5DD),
       appBar: AppBar(
         titleSpacing: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.pop(context),
-        ),
         title: Row(
           children: [
-            const CircleAvatar(
+            CircleAvatar(
               radius: 18,
-              backgroundColor: Colors.white24,
-              child: Icon(Icons.person, color: Colors.white, size: 20),
+              child: Text(widget.userName[0].toUpperCase()),
             ),
             const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                widget.userName,
-                style: const TextStyle(
-                  fontSize: 17,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ),
+            Text(widget.userName),
           ],
         ),
-        actions: [
-          IconButton(icon: const Icon(Icons.videocam), onPressed: () {}),
-          IconButton(icon: const Icon(Icons.call), onPressed: () {}),
-          IconButton(icon: const Icon(Icons.more_vert), onPressed: () {}),
-        ],
       ),
       body: Column(
         children: [
           Expanded(
             child: StreamBuilder<List<MessageModel>>(
-              stream: _databaseService.getMessages(
-                currentUserId,
-                widget.targetUserId,
-              ),
+              stream: widget.isGroup
+                  ? _databaseService.getGroupMessages(widget.targetUserId)
+                  : _databaseService.getMessages(
+                      currentUserId,
+                      widget.targetUserId,
+                    ),
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
                   return const Center(child: CircularProgressIndicator());
                 }
 
                 if (!snapshot.hasData || snapshot.data!.isEmpty) {
-                  return const Center(
-                    child: Text(
-                      "لا توجد رسائل بعد. ابدأ المحادثة!",
-                      style: TextStyle(color: Colors.grey),
-                    ),
-                  );
+                  return const Center(child: Text("لا توجد رسائل بعد"));
                 }
 
                 final messages = snapshot.data!;
 
-                // برمجياً: النزول للأسفل عند استلام رسالة جديدة تلقائياً
                 WidgetsBinding.instance.addPostFrameCallback(
                   (_) => _scrollToBottom(),
                 );
@@ -133,77 +132,83 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                   itemCount: messages.length,
                   itemBuilder: (context, index) {
                     final msg = messages[index];
-                    final bool isMe = msg.senderId == currentUserId;
+                    final isMe = msg.senderId == currentUserId;
 
                     return Align(
                       alignment: isMe
                           ? Alignment.centerRight
                           : Alignment.centerLeft,
-                      child: Container(
-                        margin: const EdgeInsets.symmetric(vertical: 4),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        constraints: BoxConstraints(
-                          maxWidth: MediaQuery.of(context).size.width * 0.75,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isMe ? const Color(0xFFD9FDD3) : Colors.white,
-                          borderRadius: BorderRadius.only(
-                            topLeft: const Radius.circular(12),
-                            topRight: const Radius.circular(12),
-                            bottomLeft: isMe
-                                ? const Radius.circular(12)
-                                : Radius.zero,
-                            bottomRight: isMe
-                                ? Radius.zero
-                                : const Radius.circular(12),
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.05),
-                              blurRadius: 1,
-                              offset: const Offset(0, 1),
-                            ),
-                          ],
-                        ),
-                        child: Column(
-                          crossAxisAlignment:
-                              CrossAxisAlignment.start, // لضمان اتساق النص
-                          children: [
-                            Text(
-                              msg.text,
-                              style: const TextStyle(
-                                fontSize: 15,
-                                color: Colors.black,
+                      child: Column(
+                        crossAxisAlignment: isMe
+                            ? CrossAxisAlignment.end
+                            : CrossAxisAlignment.start,
+                        children: [
+                          // 🔥 إظهار الاسم فقط في المجموعات وللأشخاص الآخرين
+                          if (widget.isGroup && !isMe)
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                left: 8,
+                                bottom: 2,
+                              ),
+                              child: Text(
+                                msg.senderName ?? "مستخدم",
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.blueGrey,
+                                ),
                               ),
                             ),
-                            const SizedBox(height: 4),
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
+                          Container(
+                            margin: const EdgeInsets.symmetric(vertical: 2),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            constraints: BoxConstraints(
+                              maxWidth:
+                                  MediaQuery.of(context).size.width * 0.75,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isMe
+                                  ? const Color(0xFFD9FDD3)
+                                  : Colors.white,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  "${msg.timeSent.hour}:${msg.timeSent.minute.toString().padLeft(2, '0')}",
-                                  style: const TextStyle(
-                                    fontSize: 10,
-                                    color: Colors.grey,
-                                  ),
+                                  msg.text,
+                                  style: const TextStyle(fontSize: 16),
                                 ),
-                                if (isMe) ...[
-                                  const SizedBox(width: 4),
-                                  Icon(
-                                    Icons.done_all,
-                                    size: 14,
-                                    color: msg.isSeen
-                                        ? Colors.blue
-                                        : Colors.grey,
-                                  ),
-                                ],
+                                const SizedBox(height: 4),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      formatTime(msg.timeSent),
+                                      style: const TextStyle(
+                                        fontSize: 10,
+                                        color: Colors.grey,
+                                      ),
+                                    ),
+                                    if (isMe) ...[
+                                      const SizedBox(width: 4),
+                                      Icon(
+                                        Icons.done_all,
+                                        size: 14,
+                                        color: msg.isSeen
+                                            ? Colors.blue
+                                            : Colors.grey,
+                                      ),
+                                    ],
+                                  ],
+                                ),
                               ],
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     );
                   },
@@ -211,12 +216,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
               },
             ),
           ),
-
-          // شريط الإدخال الاحترافي
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-            decoration: const BoxDecoration(color: Colors.transparent),
-            child: SafeArea(
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(8),
               child: Row(
                 children: [
                   Expanded(
@@ -224,45 +226,25 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(25),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black12,
-                            blurRadius: 4,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
                       ),
-                      child: Row(
-                        children: [
-                          const SizedBox(width: 12),
-                          const Icon(
-                            Icons.emoji_emotions_outlined,
-                            color: Colors.grey,
+                      child: TextField(
+                        controller: _controller,
+                        decoration: const InputDecoration(
+                          hintText: "اكتب رسالة...",
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 10,
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: TextField(
-                              controller: _controller,
-                              maxLines:
-                                  null, // يسمح بتمدد الحقل تلقائياً عند الكتابة الطويلة
-                              decoration: const InputDecoration(
-                                hintText: "اكتب رسالة...",
-                                border: InputBorder.none,
-                              ),
-                            ),
-                          ),
-                          const Icon(Icons.attach_file, color: Colors.grey),
-                          const SizedBox(width: 12),
-                        ],
+                          border: InputBorder.none,
+                        ),
                       ),
                     ),
                   ),
                   const SizedBox(width: 8),
-                  GestureDetector(
-                    onTap: sendMessage,
-                    child: const CircleAvatar(
+                  IconButton(
+                    onPressed: sendMessage,
+                    icon: const CircleAvatar(
                       backgroundColor: AppTheme.primaryColor,
-                      radius: 24,
                       child: Icon(Icons.send, color: Colors.white),
                     ),
                   ),
